@@ -41,11 +41,7 @@ pub fn release_name(family: &str, id: &str) -> String {
 }
 
 /// The releases a path passes, in order, wrapped at the arrows.
-fn path_line(family: &str, from: &str, hops: &[String]) -> String {
-    let names: Vec<String> = std::iter::once(from)
-        .chain(hops.iter().map(String::as_str))
-        .map(|r| release_name(family, r))
-        .collect();
+fn path_line(names: &[String]) -> String {
     let mut out = String::new();
     let mut line = String::new();
     for (i, n) in names.iter().enumerate() {
@@ -109,8 +105,8 @@ fn reach(v: &Value) -> Option<(&str, bool)> {
 }
 
 /// What preflight found for one path, as an answer to "can wend upgrade it?". `starts` are the releases the
-/// routes through this machine's release begin at, when it joins them partway.
-fn answer(j: &Judged, starts: &[&str]) -> String {
+/// routes through this machine's release begin at, when it joins them partway; `here` is the machine's own release.
+fn answer(j: &Judged, starts: &[&str], here: Option<&(String, String)>) -> String {
     let (v, fam) = (&j.verdict, j.family.as_str());
     let name = |r: &str| release_name(fam, r);
     let (from, to) = (v["from"].as_str().unwrap_or("?"), v["to"].as_str().unwrap_or("?"));
@@ -120,10 +116,19 @@ fn answer(j: &Judged, starts: &[&str]) -> String {
         .flatten()
         .filter_map(|h| h["to"].as_str().map(String::from))
         .collect();
+    // the path starts where the machine is: a rebuild that takes another's route from its start (Scientific Linux 7
+    // on the CentOS 7 route) is shown under its own name, not the route's
+    let mut names: Vec<String> = std::iter::once(from)
+        .chain(hops.iter().map(String::as_str))
+        .map(name)
+        .collect();
+    if let Some((f, rel)) = here.filter(|(f, rel)| f == fam && j.joins.is_none() && rel != from) {
+        names[0] = release_name(f, rel);
+    }
     let path = format!(
         "  wend has an upgrade path from here to {}:\n\n{}\n",
         name(to),
-        path_line(fam, from, &hops)
+        path_line(&names)
     );
     let mut s = String::new();
     let mut programs = false;
@@ -304,20 +309,32 @@ pub fn machine(sys: &System, facts: &Value) -> String {
 pub fn verdict(sys: &System, judged: &[Judged], paths: Option<&[String]>) -> String {
     let mut s = String::new();
     if judged.is_empty() {
+        // where a path ends there is nothing to do, which is not the same as there being no path
+        let arrived = match (paths, &sys.release) {
+            (Some(all), Some((fam, rel))) => {
+                let here = release_name(fam, rel);
+                all.iter().any(|p| p.ends_with(&format!(" to {here}"))).then_some(here)
+            }
+            _ => None,
+        };
         s += &wrap(
-            &match (paths, &sys.release) {
-                (None, _) => "wend can't say: it was started without the folder of upgrade paths it came with. Start \
-                              it from the folder it was unpacked into. The report still describes the machine."
+            &match (paths, &sys.release, &arrived) {
+                (None, _, _) => "wend can't say: it was started without the folder of upgrade paths it came with. \
+                                 Start it from the folder it was unpacked into. The report still describes the \
+                                 machine."
                     .to_string(),
-                (Some(_), Some((fam, rel))) => format!(
+                (_, _, Some(here)) => {
+                    format!("There is nothing to upgrade: this machine already runs {here}, where wend's paths end.")
+                }
+                (Some(_), Some((fam, rel)), None) => format!(
                     "Not yet. wend has no upgrade path that starts at {} or passes through it.",
                     release_name(fam, rel)
                 ),
-                (Some(_), None) => "Not yet. wend doesn't recognize the system this machine runs.".to_string(),
+                (Some(_), None, None) => "Not yet. wend doesn't recognize the system this machine runs.".to_string(),
             },
             "  ",
         );
-        if let Some(all) = paths {
+        if let (Some(all), None) = (paths, &arrived) {
             s += "\n  The paths it has today:\n\n";
             for p in all {
                 s += &item(p);
@@ -346,7 +363,7 @@ pub fn verdict(sys: &System, judged: &[Judged], paths: Option<&[String]>) -> Str
         if i > 0 {
             s.push('\n');
         }
-        s += &answer(j, starts);
+        s += &answer(j, starts, sys.release.as_ref());
     }
     s
 }
@@ -419,6 +436,7 @@ mod tests {
             Some(&[]),
             "/root/wend/wend-box-0123456789ab.md",
             LINK,
+            "./wend",
         );
         fits_an_old_terminal(&s);
         assert!(
@@ -461,6 +479,7 @@ mod tests {
             Some(&[]),
             "wend-box-0123456789ab.md",
             LINK,
+            "./wend",
         );
         fits_an_old_terminal(&s);
         assert!(s.contains("  Part of the way.\n"), "{s}");
@@ -580,6 +599,7 @@ mod tests {
                 Some(&[]),
                 "f.md",
                 LINK,
+                "./wend",
             );
             fits_an_old_terminal(&s);
             assert!(s.contains("  Not as it stands.\n"), "{s}");
@@ -598,16 +618,17 @@ mod tests {
             "Debian 4 (etch) to Debian 13 (trixie)".to_string(),
         ];
         let known = result(
-            &machine("AlmaLinux release 10.0 (Purple Lion)", Some(("el", "alma10"))),
+            &machine("AlmaLinux release 8.10 (Cerulean Leopard)", Some(("el", "alma8"))),
             &facts(),
             &[],
             Some(&all),
             "f.md",
             LINK,
+            "./wend",
         );
         fits_an_old_terminal(&known);
         assert!(
-            known.contains("Not yet. wend has no upgrade path that starts at AlmaLinux 10 or passes"),
+            known.contains("Not yet. wend has no upgrade path that starts at AlmaLinux 8 or passes"),
             "{known}"
         );
         assert!(
@@ -615,6 +636,28 @@ mod tests {
             "{known}"
         );
         assert!(known.contains("still worth sending"), "{known}");
+        // a machine already where a path ends is not told a path is missing
+        let arrived = result(
+            &machine("AlmaLinux release 10.0 (Purple Lion)", Some(("el", "alma10"))),
+            &facts(),
+            &[],
+            Some(&all),
+            "f.md",
+            LINK,
+            "./wend",
+        );
+        fits_an_old_terminal(&arrived);
+        let said = arrived.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            said.contains(
+                "There is nothing to upgrade: this machine already runs AlmaLinux 10, where wend's paths end."
+            ),
+            "{arrived}"
+        );
+        assert!(
+            !arrived.contains("Not yet") && !arrived.contains("The paths it has today"),
+            "{arrived}"
+        );
         let unknown = result(
             &machine("Rocky Linux 9.4 (Blue Onyx)", None),
             &facts(),
@@ -622,6 +665,7 @@ mod tests {
             Some(&all),
             "f.md",
             LINK,
+            "./wend",
         );
         fits_an_old_terminal(&unknown);
         assert!(
@@ -636,6 +680,7 @@ mod tests {
             None,
             "f.md",
             LINK,
+            "./wend",
         );
         fits_an_old_terminal(&bare);
         assert!(
@@ -710,6 +755,14 @@ mod tests {
         );
         let (_, s, _) = said("ubuntu", "bionic");
         assert!(s.contains("      Ubuntu 18.04 (bionic) -> Ubuntu 20.04 (focal)"), "{s}");
+        // Scientific Linux 7 takes the CentOS 7 route from its start: the path is shown from Scientific Linux 7
+        let (routes, s, _) = said("el", "sl7");
+        assert_eq!(routes, 1);
+        assert!(
+            s.contains("      Scientific Linux 7 -> AlmaLinux 9 -> AlmaLinux 10\n"),
+            "{s}"
+        );
+        assert!(!s.contains("CentOS 7") && !s.contains("partway"), "{s}");
         // a machine at a route's start joins nothing
         let (routes, s, _) = said("el", "centos7");
         assert_eq!(routes, 1);
@@ -727,7 +780,11 @@ mod tests {
         .iter()
         .map(|h| h.to_string())
         .collect();
-        let p = path_line("debian", "etch", &hops);
+        let names: Vec<String> = std::iter::once("etch".to_string())
+            .chain(hops)
+            .map(|r| release_name("debian", &r))
+            .collect();
+        let p = path_line(&names);
         fits_an_old_terminal(&p);
         assert!(p.lines().count() > 1, "{p}");
         assert!(p.starts_with("      Debian 4 (etch) -> Debian 5 (lenny)"), "{p}");
