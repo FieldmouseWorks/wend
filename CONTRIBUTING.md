@@ -3,7 +3,7 @@
 You contribute **fixes** and **routes** (SPEC.md). You never contribute **runs**. CI writes them, and a run is the
 only thing that makes a fix trusted.
 
-Agents: [AGENTS.md](AGENTS.md) is the step-by-step version of this file, with one command per step.
+Step-by-step authoring guide (boxes, discovery, verification, PRs): [docs/authoring.md](docs/authoring.md).
 
 ## The short version
 
