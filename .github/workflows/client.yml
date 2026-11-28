@@ -52,6 +52,7 @@ jobs:
           chmod +x "$t/pack/wend-x86_64-linux/wend"
           tar czf "$t/here/wend-x86_64-linux.tar.gz" --owner=1234 --group=1234 -C "$t/pack" wend-x86_64-linux
           tar tvzf "$t/here/wend-x86_64-linux.tar.gz" --numeric-owner | grep -q ' 1234/1234 .*/wend$'
+          (cd "$t/here" && sha256sum wend-x86_64-linux.tar.gz > SHA256SUMS)
           (cd "$t/here" && sudo sh "$GITHUB_WORKSPACE/client/try.sh" wend-x86_64-linux.tar.gz)
           owners=$(sudo find "$t/here/wend-x86_64-linux" -printf '%U:%G\n' | sort -u)
           echo "owners of what it unpacked: $owners"
