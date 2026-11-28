@@ -144,6 +144,12 @@ impl Machine {
         }
     }
 
+    /// Put a tarball of these bytes where the owner is, under `name`, with a SHA256SUMS that lists them.
+    fn bring(&self, name: &str, tarball: &[u8]) {
+        fs::write(self.0.join("here").join(name), tarball).unwrap();
+        fs::write(self.0.join("here/SHA256SUMS"), sums(tarball)).unwrap();
+    }
+
     fn here(&self) -> Vec<String> {
         names(&self.0.join("here"))
     }
@@ -418,36 +424,51 @@ fn a_copied_tarball_that_does_not_match_is_refused_and_kept() {
 }
 
 #[test]
-fn a_copied_tarball_with_no_checksum_file_is_unpacked_and_said_to_be_unchecked() {
+fn a_copied_tarball_with_no_checksum_file_is_refused_and_kept() {
     let machine = Machine::new(&["sha256sum"]);
     machine.copy_here(&[TARBALL]);
-    let said = machine.unpacked(
+    let errors = machine.refused(&machine.unpack(TARBALL), "there is no SHA256SUMS beside", &[TARBALL]);
+    assert!(errors.contains("it was not unpacked"), "{errors}");
+    // where the file it lacks is
+    assert!(errors.contains(&format!("    {NOWHERE}/SHA256SUMS\n")), "{errors}");
+    // and with that file brought over, the same tarball unpacks
+    machine.copy_here(&["SHA256SUMS"]);
+    machine.unpacked(
         &machine.unpack(TARBALL),
-        &[TARBALL],
+        &[TARBALL, "SHA256SUMS"],
         "cd wend-x86_64-linux && sudo ./wend",
     );
-    assert!(said.contains("It was NOT checked"), "{said}");
-    assert!(!said.contains("matches"), "{said}");
 }
 
 #[test]
-fn a_machine_with_no_sha256sum_is_told_what_to_do() {
+fn a_machine_with_no_sha256sum_unpacks_nothing_and_is_told_how_to_check_elsewhere() {
     // CentOS 4's coreutils has md5sum and sha1sum only
     let machine = Machine::new(&["curl"]);
+    let by_hand = |errors: &str| {
+        for step in [
+            "    sha256sum -c SHA256SUMS\n",
+            "    tar xzf wend-x86_64-linux.tar.gz\n",
+            "    cd wend-x86_64-linux && sudo ./wend\n",
+        ] {
+            assert!(errors.contains(step), "{errors}");
+        }
+        // it is not sent round to this script again, which could only refuse it again
+        assert!(!errors.contains("sh try.sh"), "{errors}");
+    };
+    // the one line downloads nothing it couldn't check
     let errors = machine.refused(&machine.fetch(&machine.release()), "has no sha256sum", &[]);
-    assert!(errors.contains("sh try.sh wend-x86_64-linux.tar.gz"), "{errors}");
-    machine.copy_here(&[TARBALL, "SHA256SUMS"]);
-    let errors = machine.refused(&machine.unpack(TARBALL), "has no sha256sum", &["SHA256SUMS", TARBALL]);
-    assert!(errors.contains("sha256sum -c SHA256SUMS"), "{errors}");
-    // the way forward it names: checked elsewhere, and unpacked here with no SHA256SUMS beside it
-    assert!(errors.contains("remove SHA256SUMS here and run this again"), "{errors}");
-    fs::remove_file(machine.0.join("here/SHA256SUMS")).unwrap();
-    let said = machine.unpacked(
-        &machine.unpack(TARBALL),
-        &[TARBALL],
-        "cd wend-x86_64-linux && sudo ./wend",
-    );
-    assert!(said.contains("It was NOT checked"), "{said}");
+    by_hand(&errors);
+    for file in [TARBALL, "SHA256SUMS"] {
+        assert!(
+            errors.contains(&format!("    {}/{file}\n", machine.release())),
+            "{errors}"
+        );
+    }
+    // and a tarball copied here is no more checkable, with its SHA256SUMS or without
+    machine.copy_here(&[TARBALL]);
+    by_hand(&machine.refused(&machine.unpack(TARBALL), "has no sha256sum", &[TARBALL]));
+    machine.copy_here(&["SHA256SUMS"]);
+    by_hand(&machine.refused(&machine.unpack(TARBALL), "has no sha256sum", &["SHA256SUMS", TARBALL]));
 }
 
 #[test]
@@ -501,10 +522,10 @@ fn only_the_release_folder_comes_out_of_a_tarball() {
     let mut files = RELEASE.to_vec();
     files.push(("stray.txt", "not wend's"));
     files.push(("another/wend", "not wend's either"));
-    fs::write(machine.0.join("here").join(TARBALL), machine.pack(&files)).unwrap();
+    machine.bring(TARBALL, &machine.pack(&files));
     machine.unpacked(
         &machine.unpack(TARBALL),
-        &[TARBALL],
+        &[TARBALL, "SHA256SUMS"],
         "cd wend-x86_64-linux && sudo ./wend",
     );
 }
@@ -518,34 +539,42 @@ fn a_tarball_that_is_not_a_wend_release_is_refused() {
         &[("wend-x86_64-linux/README.md", "Try wend\n")][..],
     ] {
         let machine = Machine::new(&["sha256sum"]);
-        fs::write(machine.0.join("here/backup.tar.gz"), machine.pack(files)).unwrap();
+        machine.bring("backup.tar.gz", &machine.pack(files));
         machine.refused(
             &machine.unpack("backup.tar.gz"),
             "it is not a wend release",
-            &["backup.tar.gz"],
+            &["SHA256SUMS", "backup.tar.gz"],
         );
     }
     let machine = Machine::new(&["sha256sum"]);
-    fs::write(machine.0.join("here/notes.tar.gz"), "not a tarball at all").unwrap();
+    machine.bring("notes.tar.gz", b"not a tarball at all");
     machine.refused(
         &machine.unpack("notes.tar.gz"),
         "it is not a wend release",
-        &["notes.tar.gz"],
+        &["SHA256SUMS", "notes.tar.gz"],
     );
     machine.refused(
         &machine.unpack("missing.tar.gz"),
         "there is no file missing.tar.gz",
-        &["notes.tar.gz"],
+        &["SHA256SUMS", "notes.tar.gz"],
     );
-    machine.refused(&machine.unpack("--help"), "usage: sh try.sh [", &["notes.tar.gz"]);
+    machine.refused(
+        &machine.unpack("--help"),
+        "usage: sh try.sh [",
+        &["SHA256SUMS", "notes.tar.gz"],
+    );
 }
 
 #[test]
 fn a_wend_that_cannot_be_run_from_here_is_not_left_behind() {
     // a wend without its executable bit
     let machine = Machine::new(&["sha256sum"]);
-    fs::write(machine.0.join("here").join(TARBALL), machine.pack_with(RELEASE, 0o644)).unwrap();
-    let errors = machine.refused(&machine.unpack(TARBALL), "can't be run from this folder", &[TARBALL]);
+    machine.bring(TARBALL, &machine.pack_with(RELEASE, 0o644));
+    let errors = machine.refused(
+        &machine.unpack(TARBALL),
+        "can't be run from this folder",
+        &["SHA256SUMS", TARBALL],
+    );
     assert!(!errors.contains("not a wend release"), "{errors}");
     // a folder nothing can be started from, as one mounted noexec is (/tmp, often): the kernel refuses to start
     // the script's own probe there, as it does here when chmod has left the probe without its executable bit

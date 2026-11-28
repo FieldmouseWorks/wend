@@ -5,13 +5,15 @@
 #   sh try.sh ./wend-x86_64-linux.tar.gz    a release copied here from a machine that can reach GitHub
 #
 # It downloads the latest release and its SHA256SUMS (or takes the tarball it is given, and the SHA256SUMS beside
-# it), refuses a copy whose checksum is wrong, and unpacks it into ./wend-x86_64-linux. It starts nothing: not wend,
-# not sudo. It needs no root, and writes only that folder and a temporary one it removes.
+# it), checks the one against the other, and unpacks it into ./wend-x86_64-linux. It unpacks nothing it hasn't
+# checked: a copy whose checksum is wrong is refused, and so is one it has nothing to check with or against. It
+# starts nothing: not wend, not sudo. It needs no root, and writes only that folder and a temporary one it removes.
 #
 # POSIX sh, for what old servers have as /bin/sh (bash 3, dash, busybox ash). The checksum tool is sha256sum alone:
 # coreutils has shipped it on every release a route starts from but CentOS 4, which has nothing else that computes
-# SHA-256 either. WEND_TRY_URL names another place to download from (client/tests/try_sh.rs points it at a folder).
-# Everything runs from main, called on the last line, so a copy of this script cut short in a pipe runs nothing.
+# SHA-256 either, so that machine is told how to check a release where it is downloaded and unpack it by hand.
+# WEND_TRY_URL names another place to download from (client/tests/try_sh.rs points it at a folder). Everything runs
+# from main, called on the last line, so a copy of this script cut short in a pipe runs nothing.
 
 set -u
 
@@ -131,6 +133,26 @@ main() {
             "                     or run this from another folder."
     fi
 
+    # nothing is unpacked unchecked, so a machine that can't check is sent to one that can, and not back to this
+    # script, which could only refuse it again
+    have sha256sum || fail "try.sh: this machine has no sha256sum to check a release with, and try.sh" \
+        "unpacks nothing it hasn't checked. Check it where you download it instead." \
+        "" \
+        "On a machine that can reach GitHub, download these two files:" \
+        "" \
+        "    $url/$name.tar.gz" \
+        "    $url/SHA256SUMS" \
+        "" \
+        "and in the folder they are in, run:" \
+        "" \
+        "    sha256sum -c SHA256SUMS" \
+        "" \
+        "When that says OK, copy $name.tar.gz to this machine and" \
+        "unpack it yourself:" \
+        "" \
+        "    tar xzf $name.tar.gz" \
+        "    cd $name && $start"
+
     trap cleanup EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
@@ -145,29 +167,17 @@ main() {
         *) sums=SHA256SUMS ;;
         esac
         sums_shown=$sums
-        if [ ! -f "$sums" ]; then
-            checked="It was NOT checked: there is no SHA256SUMS beside $tarball."
-        elif have sha256sum; then
-            verify
-            checked="Its checksum matches the one in $sums."
-        else
-            fail "try.sh: this machine has no sha256sum, so it can't check" \
-                "$tarball here." \
-                "" \
-                "Check it on the machine you downloaded it with:" \
-                "" \
-                "    sha256sum -c SHA256SUMS" \
-                "" \
-                "When that says OK, remove $sums here and run this again:" \
-                "it unpacks a tarball that has no SHA256SUMS beside it without checking it."
-        fi
+        [ -f "$sums" ] || fail "try.sh: there is no SHA256SUMS beside $tarball," \
+            "so it can't be checked, and it was not unpacked." \
+            "" \
+            "Download the release's SHA256SUMS too:" \
+            "" \
+            "    $url/SHA256SUMS" \
+            "" \
+            "Copy it into the folder the tarball is in, and run this again."
+        verify
+        checked="Its checksum matches the one in $sums."
     else
-        if ! have sha256sum; then
-            say "try.sh: this machine has no sha256sum to check a download with, so nothing" \
-                "was downloaded. Download and check wend on another machine instead." "" >&2
-            elsewhere >&2
-            exit 1
-        fi
         if ! have curl && ! have wget; then
             say "try.sh: this machine has neither curl nor wget to download with." "" >&2
             elsewhere >&2

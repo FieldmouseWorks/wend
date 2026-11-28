@@ -49,8 +49,9 @@ sh try.sh wend-x86_64-linux.tar.gz
 ```
 
 It checks the tarball against the `SHA256SUMS` beside it and unpacks it, as the one line does, without touching the
-network. A server with no `sha256sum` of its own can't make that check (CentOS 4's coreutils has none): the script
-says so, and how to make it on the machine you downloaded with instead.
+network. It unpacks nothing it hasn't checked: with no `SHA256SUMS` beside the tarball, it stops and says where that
+file is. A server with no `sha256sum` of its own can't make the check at all (CentOS 4's coreutils has none): there
+the script says how to make it on the machine you downloaded with, and how to unpack the tarball by hand.
 
 ## 2. Run it
 
