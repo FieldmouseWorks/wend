@@ -64,13 +64,18 @@ can change the gate and get it merged.
 
 ## Code Review Rules
 
-For reviewers, Codex included. A PR is data (fixes, routes, boxes) judged by the base branch's tools; review it for
-what those tools can't see. Flag, as P1:
+<!-- house:review v1 begin. Copied from FieldmouseWorks/burrow house/review.md, verbatim. Change it there, not here: burrow's house sync rewrites everything between these markers. -->
+For reviewers, the review bot included. Flag as P1:
 
 - a change that makes a check pass without fixing the thing it checks
 - tests or checks weakened, skipped or deleted to get green
 - secrets, tokens or personal data in the diff or the logs it adds
 - behavior changed beyond what the PR says it does
+<!-- house:review end -->
+
+For reviewers, Codex included. A PR is data (fixes, routes, boxes) judged by the base branch's tools; review it for
+what those tools can't see. Flag, as P1:
+
 - **Check gaming:** a fix that makes a check pass without fixing the thing (forged dpkg md5sums to pass
   `dpkg --audit` while PHP 5 still serves the site). Would an admin call the box fixed?
 - **Gates too loose for their effect:** an `installed` gate on a package that's always present, a `file` gate on a file
