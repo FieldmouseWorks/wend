@@ -1,0 +1,121 @@
+{
+  "conary": "note v1",
+  "change": "7hy0j83dy9dew8qet7fjjdb3tr",
+  "repo": {
+    "owner": "FieldmouseWorks",
+    "name": "wend"
+  },
+  "pr": 288,
+  "url": "https://github.com/FieldmouseWorks/wend/pull/288",
+  "summary": "ci, docs: align burrow pins and review rules",
+  "task": null,
+  "author": {
+    "kind": "person",
+    "login": "TusanHomichi",
+    "id": 41281403,
+    "session": null
+  },
+  "landing": {
+    "revision": "91bf01d172e8ef89ad6902cd19e28a90781685aa25dad0db14d494becdf37d8b",
+    "before": "9f48863ef0da66f4275faef8131ebf41d56ab466",
+    "after": "16d45e7cd570dade94fada6e1a96cc17c8b364e0",
+    "by": {
+      "kind": "merge",
+      "login": "TusanHomichi",
+      "id": 41281403
+    },
+    "at": 1797566745000
+  },
+  "evidence": [
+    {
+      "kind": "ci",
+      "check": "CodeQL",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/runs/154888887976"
+    },
+    {
+      "kind": "ci",
+      "check": "decoys",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130198/job/154888879238"
+    },
+    {
+      "kind": "ci",
+      "check": "plan",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130198/job/154888824706"
+    },
+    {
+      "kind": "ci",
+      "check": "classify",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130079/job/154888698370"
+    },
+    {
+      "kind": "ci",
+      "check": "dco",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130198/job/154888697219"
+    },
+    {
+      "kind": "ci",
+      "check": "schema",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130198/job/154888696773"
+    },
+    {
+      "kind": "ci",
+      "check": "house",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130056/job/154888696505"
+    },
+    {
+      "kind": "ci",
+      "check": "Analyze (python)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221127491/job/154888693471"
+    },
+    {
+      "kind": "ci",
+      "check": "Analyze (rust)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221127491/job/154888693348"
+    },
+    {
+      "kind": "ci",
+      "check": "Analyze (actions)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221127491/job/154888693181"
+    },
+    {
+      "kind": "ci",
+      "check": "remi-proof",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/blob/main/CONTRIBUTING.md#4-proof-on-remi"
+    },
+    {
+      "kind": "ci",
+      "check": "house/title (#288)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130056"
+    },
+    {
+      "kind": "ci",
+      "check": "house/file-size (#288)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130056"
+    },
+    {
+      "kind": "ci",
+      "check": "house/branch (#288)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130056"
+    },
+    {
+      "kind": "ci",
+      "check": "house/mention (#288)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50221130056"
+    }
+  ]
+}
