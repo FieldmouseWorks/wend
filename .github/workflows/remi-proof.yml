@@ -18,15 +18,18 @@
 # counts if it is one before or after the change, and a changed route counts the fixes it newly pins or unpins: an
 # existing network fix pinned onto a route, or dropped from one, changes a real boot as much as a new one.
 #
-# Trust: pull_request_target runs this file as it is on the base branch, with a token that can write statuses, so no PR
-# (fork or not) can change its own judge. It never checks out or runs the PR's code. What it reads from the PR (the file
-# list, labels, and the fix and route files as TOML data) comes from the API and is only parsed, never run or passed to
-# a shell; anything it can't read or parse counts as needing remi. People without push access, fork authors included,
-# can't set a commit status at all.
+# Trust: GitHub blocks pull_request_target by default on public repositories, so
+# this workflow runs on pull_request with statuses: write on the base event.
+# Same-repo PRs (including Dependabot) receive a write-capable token while fork
+# PRs receive a read-only token, failing closed under branch protection until a
+# maintainer records the verdict via workflow_dispatch (remi-proof or
+# remi-verdict). What it reads from the PR (the file list, labels, and the fix
+# and route files as TOML data) comes from the API and is only parsed, never run
+# or passed to a shell; anything it can't read or parse counts as needing remi.
 name: remi-proof
 
 on:
-  pull_request_target:
+  pull_request:
     # edited: a new base branch changes what the PR's diff holds
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   workflow_dispatch:
