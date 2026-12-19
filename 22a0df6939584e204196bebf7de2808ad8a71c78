@@ -1,0 +1,109 @@
+{
+  "conary": "note v1",
+  "change": "4ee6jnwrsmb058gjm3mngzw3pw",
+  "repo": {
+    "owner": "FieldmouseWorks",
+    "name": "wend"
+  },
+  "pr": 291,
+  "url": "https://github.com/FieldmouseWorks/wend/pull/291",
+  "summary": "ci: bump house pin and drop stale steward comment",
+  "task": null,
+  "author": {
+    "kind": "person",
+    "login": "TusanHomichi",
+    "id": 41281403,
+    "session": null
+  },
+  "landing": {
+    "revision": "efc4b4f76c2f6ee2f7668d2fe5586a820ae811fa06898cc021eef81954a39bb7",
+    "before": "fdd4c42e068f5b2a633828d1555b0415a8a62213",
+    "after": "22a0df6939584e204196bebf7de2808ad8a71c78",
+    "by": {
+      "kind": "merge",
+      "login": "TusanHomichi",
+      "id": 41281403
+    },
+    "at": 1797638060000
+  },
+  "evidence": [
+    {
+      "kind": "ci",
+      "check": "decoys",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020850/job/155537436681"
+    },
+    {
+      "kind": "ci",
+      "check": "plan",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020850/job/155537347886"
+    },
+    {
+      "kind": "ci",
+      "check": "msrv",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020874/job/155537186719"
+    },
+    {
+      "kind": "ci",
+      "check": "schema",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020850/job/155537186654"
+    },
+    {
+      "kind": "ci",
+      "check": "dco",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020850/job/155537186285"
+    },
+    {
+      "kind": "ci",
+      "check": "house",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020878/job/155537186283"
+    },
+    {
+      "kind": "ci",
+      "check": "classify",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020840/job/155537186245"
+    },
+    {
+      "kind": "ci",
+      "check": "client",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020874/job/155537186196"
+    },
+    {
+      "kind": "ci",
+      "check": "house/title (#291)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020878"
+    },
+    {
+      "kind": "ci",
+      "check": "house/file-size (#291)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020878"
+    },
+    {
+      "kind": "ci",
+      "check": "house/branch (#291)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020878"
+    },
+    {
+      "kind": "ci",
+      "check": "house/mention (#291)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/wend/actions/runs/50411020878"
+    },
+    {
+      "kind": "ci",
+      "check": "remi-proof",
+      "result": "pass",
+      "source": "status remi-proof"
+    }
+  ]
+}
