@@ -59,6 +59,15 @@ wend: walk a proven upgrade route on a machine. No model, no network beyond your
                                     machine's fingerprint, the run, the checks, and every file the walk fetched
                                     (each hop's kernel too); FILE is `wend facts` from the machine, kept in it for
                                     the report. On a fail, no plan: the run and a scrubbed gap report to post
+  wend upgrade [PLAN --new-root-disk DEV] | --status
+                                    walk a rehearsed plan on this machine itself (root needed): relocates onto
+                                    a new root first (old root stays bootable as rollback), then runs each hop
+                                    offline from the plan's cache with a trial boot; run `wend upgrade` again
+                                    after each reboot, or `--status` to see the phase (SPEC \"Upgrading a
+                                    running machine\")
+  wend rollback                     boot back into the old root from a relocated machine (root needed)
+  wend commit                       make the new root the default once you are done testing (root needed;
+                                    keeps the old root and rollback entry)
   wend facts                        what preflight reads about this machine: CPU level features, firmware, memory,
                                     free disk, PCI devices and their drivers, its own Python 2 programs (JSON)
   wend preflight ROUTE [--facts FILE] [--json]
@@ -97,6 +106,12 @@ fn flag(args: &mut Vec<String>, name: &str) -> bool {
         }
         None => false,
     }
+}
+
+fn wants_help(args: &[String]) -> bool {
+    args.first()
+        .is_some_and(|a| matches!(a.as_str(), "-h" | "--help" | "help"))
+        || args.iter().skip(1).any(|a| matches!(a.as_str(), "-h" | "--help"))
 }
 
 fn main() -> ExitCode {
@@ -143,7 +158,7 @@ fn main() -> ExitCode {
         println!("{USAGE}");
         return ExitCode::from(2);
     };
-    if matches!(cmd.as_str(), "-h" | "--help" | "help") {
+    if wants_help(&args) {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
@@ -895,5 +910,36 @@ mod tests {
         assert_eq!(mask_now(), 0o077);
         // SAFETY: as above.
         unsafe { libc::umask(saved) };
+    }
+
+    #[test]
+    fn usage_documents_every_subcommand_and_help_flags_work() {
+        for sub in [
+            "check",
+            "ids",
+            "compile",
+            "hop",
+            "walk",
+            "rehearse",
+            "upgrade",
+            "rollback",
+            "commit",
+            "facts",
+            "preflight",
+            "share",
+            "selftest",
+            "parity",
+        ] {
+            assert!(
+                super::USAGE.contains(&format!("  wend {sub}")),
+                "USAGE missing subcommand: {sub}"
+            );
+        }
+        let s = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert!(super::wants_help(&s(&["--help"])));
+        assert!(super::wants_help(&s(&["upgrade", "--help"])));
+        assert!(super::wants_help(&s(&["rollback", "-h"])));
+        assert!(super::wants_help(&s(&["commit", "--help"])));
+        assert!(!super::wants_help(&s(&["upgrade", "/tmp/plan"])));
     }
 }
