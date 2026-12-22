@@ -105,6 +105,9 @@ jobs:
       - name: remi's job runner (the queue, the slots, the origin check, the verdict), by behaviour with a stand-in origin and vm.py (runs the PR's own tools, so not in the gate)
         working-directory: .
         run: python3 -B tools/test_remi.py
+      - name: remi's lab disk pruning (run directories and orphaned installed boxes), by behaviour (runs the PR's own tools, so not in the gate)
+        working-directory: .
+        run: python3 -B tools/test_lab_prune.py
       - name: the atlas passes the client's own check
         working-directory: .
         run: client/target/x86_64-unknown-linux-musl/release/wend check

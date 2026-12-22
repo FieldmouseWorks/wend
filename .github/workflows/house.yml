@@ -9,6 +9,8 @@ on:
     types: [opened, edited, reopened, synchronize]
 jobs:
   house:
+    # Fork PRs receive a read-only GITHUB_TOKEN and cannot post commit statuses.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -16,3 +18,12 @@ jobs:
       statuses: write
     steps:
       - uses: FieldmouseWorks/burrow/.github/actions/house@8d2f6806025dfeae4bbeb948bcc10670bb7564ea # main
+        with:
+          file-size-allow: |
+            # Pre-existing files over 1,000 non-test lines; waived until split.
+            tools/vm.py
+            tools/archive.py
+            client/src/upgrade.rs
+            client/src/hardware.rs
+            client/src/check.rs
+            client/src/backend.rs

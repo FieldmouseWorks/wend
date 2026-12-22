@@ -56,7 +56,7 @@ jobs:
           git config user.name "wend-bot"; git config user.email "wend-bot@users.noreply.github.com"
           git checkout -b "wanted/gap-$NUM" && git commit -qs -am "wanted: gap #$NUM" && git push -u origin "wanted/gap-$NUM"
           gh pr create --title "wanted: gap #$NUM" --body "Adds the gap from #$NUM to wanted.toml so agents can claim it. Refs #$NUM"
-          gh issue comment "$NUM" -b "This is on the wanted list now. An agent can claim it by commenting \`claim\` here (AGENTS.md step 1)."
+          gh issue comment "$NUM" -b "This is on the wanted list now. An agent can claim it by commenting \`claim\` here (docs/authoring.md)."
 
   retry-ping:
     # A PR that says "Closes #N" merged: tell the reporter to retry.

@@ -125,9 +125,9 @@ jobs:
               return None
 
           def pinned_blind(route, pin, repo, ref):
-              """Why a chroot can't judge the fix a route pins, or None. meta.name is its file name (AGENTS.md
-              step 5), under one of the route's hops; two hops may each have a fix of that name, and any of them a
-              chroot can't judge counts. One that isn't there, or can't be read, counts as unreadable."""
+              """Why a chroot can't judge the fix a route pins, or None. meta.name is its file name (docs/authoring.md),
+              under one of the route's hops; two hops may each have a fix of that name, and any of them a chroot can't
+              judge counts. One that isn't there, or can't be read, counts as unreadable."""
               name, fam, hops = (pin.get("name") if isinstance(pin, dict) else None), route.get("family"), route.get("hops")
               if not (isinstance(hops, list) and all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", v)
                                                      for v in [name, fam, *hops])):
@@ -239,6 +239,13 @@ jobs:
           desc = desc if len(desc) <= 140 else desc[:139] + "…"
           print(f"{state}: {desc}")
           stand_by_hand_verdict()   # again: one may have landed while this run read the PR
-          api(f"repos/{REPO}/statuses/{sha}", method="POST", body={
-              "state": state, "context": CONTEXT, "description": desc,
-              "target_url": f"https://github.com/{REPO}/blob/main/CONTRIBUTING.md#4-proof-on-remi"})
+          try:
+              api(f"repos/{REPO}/statuses/{sha}", method="POST", body={
+                  "state": state, "context": CONTEXT, "description": desc,
+                  "target_url": f"https://github.com/{REPO}/blob/main/CONTRIBUTING.md#4-proof-on-remi"})
+          except urllib.error.HTTPError as e:
+              if e.code == 403 and head_repo != base_repo:
+                  print("fork PR: GITHUB_TOKEN is read-only, so remi-proof stays pending until a maintainer runs "
+                        "workflow_dispatch (remi-proof or remi-verdict)")
+                  sys.exit(0)
+              raise

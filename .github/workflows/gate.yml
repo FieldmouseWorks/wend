@@ -1,4 +1,4 @@
-# The PR gate. Every job runs the same code an agent runs locally with `./wend verify` (AGENTS.md step 6).
+# The PR gate. Every job runs the same code an agent runs locally with `./wend verify` (docs/authoring.md).
 # Exercised on GitHub's stock ubuntu-24.04 runners: both seed replays reach trixie in about 12 minutes.
 #
 # Trust model: the PR supplies DATA (fixes, routes, boxes). The tools that judge it (check.py, affected.py, the
@@ -140,8 +140,9 @@ jobs:
       - name: replay (no model, no network beyond the release mirrors)
         run: |
           sudo -E python3 -P -B wend replay "${{ matrix.route }}" "${{ matrix.box }}" --out "$GITHUB_WORKSPACE/run.json"
-      # attestations need a public repo (or a paid plan); skipped while the repo is private
-      - if: ${{ !github.event.repository.private }}
+      # attestations need a public repo (or a paid plan) and write-capable OIDC/attestations permissions, which GitHub
+      # withholds on fork PRs; fork replays still upload run.json for the decoys check
+      - if: ${{ !github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with: { subject-path: run.json }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
