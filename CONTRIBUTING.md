@@ -18,6 +18,38 @@ Step-by-step authoring guide (boxes, discovery, verification, PRs): [docs/author
 6. If you have a box where the problem showed up and CI has no box like it, add the box too. That's the most
    valuable contribution there is.
 
+## Contributing to `client/` or `tools/`
+
+Most map PRs only touch `fixes/`, `routes/`, or `boxes/`. If you are contributing to the Rust client (`client/`), the
+Python harness (`tools/`, `wend`), adapters, or docs instead:
+
+- **Python (`tools/`, `wend`)**: Python 3.11+, standard library only. Run `python3 wend check` (runs `tools/check.py`
+  and every `tools/test_*.py` script).
+- **Rust (`client/`)**: `client/rust-toolchain.toml` pins the Rust toolchain used in CI, and `client/Cargo.toml`
+  declares the MSRV (`rust-version`, also checked by CI). Before opening a PR, run:
+  ```sh
+  cargo fmt --check --manifest-path client/Cargo.toml
+  cargo clippy --all-targets --locked --manifest-path client/Cargo.toml -- -D warnings
+  cargo test --locked --manifest-path client/Cargo.toml
+  cargo build --release --locked --manifest-path client/Cargo.toml
+  python3 -B client/parity.py client/target/release/wend
+  ```
+- **Commit style and DCO**: PR titles and commit subjects use `area: plain sentence` (lowercase after the colon, no
+  trailing period, no `feat:`/`fix:`), signed off with `git commit -s`.
+- **Gate scope**: PRs that touch `tools/`, `adapters/`, `boxes/`, `wend`, or the core gate workflows wait for
+  `remi-proof` (layer 4 below) because CI judges PR data with the base branch's tools. Pure `client/` and docs PRs do
+  not need a `remi-proof` run.
+
+## Contributing from a fork
+
+External contributors are welcome to open PRs from a fork:
+
+- `dco`, `schema`, `plan`, `replay`, `decoys`, and `client` run automatically on fork PRs.
+- Because GitHub gives fork PRs a read-only `GITHUB_TOKEN`, fork PRs cannot post commit statuses (`remi-proof`,
+  `house`) or mint Sigstore attestations during `replay`. That is expected: once CI replays pass, a maintainer runs
+  `remi-proof` (via `workflow_dispatch`) and handles filing attested `runs/` if needed. You do not need to commit
+  `runs/` from a fork PR.
+
 ## The gate
 
 A PR merges only after all six layers pass, in this order.
@@ -32,7 +64,8 @@ A PR merges only after all six layers pass, in this order.
 - a route that pins an id no fix has, or a fix outside the route's hops
 - a duplicate fix (same content id as an existing one)
 
-`tools/test_check.py` is the gate's own regression test: 14 broken fixes and one decoy hit that it must refuse.
+`tools/test_check.py` is the gate's own regression test: hundreds of broken fixes, adapters, routes, boxes, and decoy
+checks that it must refuse.
 
 Beside it, `.github/workflows/house.yml` holds the PR to the house rules in AGENTS.md that a machine can read, its
 title and body included, through burrow's house action. Model names are left out: a fix records the model that
@@ -154,27 +187,8 @@ the maintainer's own PRs settle and land like any other, `.github/` included, an
 a check (AGENTS.md, "Code Review Rules"). An outside contributor can't change `.github/` and get it merged: their PRs never settle without
 the maintainer (layer 5), and the steward lists them for the maintainer.
 
-## What a cloud Claude session can write on GitHub
-
-Claude sessions in the cloud (project threads included) reach GitHub through Anthropic's GitHub proxy. It sends
-the maintainer's credentials, so GitHub sees every write as the maintainer's, and it lets only some writes through:
-
-- **Direct.** Pushing a branch; opening, editing and merging PRs; comments and review replies; labels; and
-  dispatching a workflow (`POST .../actions/workflows/<file>/dispatches`). From `gh api` or curl, only GitHub's REST
-  API works: the proxy refuses GraphQL, so `gh pr` and `gh issue` (including `gh pr merge`) fail; merge with
-  `PUT .../pulls/N/merge`. Resolving a review thread exists only in GraphQL, so a session does it with its built-in
-  GitHub tools, not `gh` or curl.
-- **Through a dispatched workflow.** The proxy refuses `POST /statuses`, so:
-  - recording remi's verdict on a PR is `remi-verdict.yml` (layer 4);
-  - re-judging a PR's `remi-proof` status is `remi-proof.yml`, input `pr`.
-- **The maintainer, by hand.** Tags, deleting branches, and repository settings. The proxy refuses tag pushes and
-  branch deletion over git, and refused branch protection writes; tags and branch deletion stay with the maintainer
-  as policy too, even though a workflow token could do them.
-
-A new kind of write a session needs goes in a workflow_dispatch workflow with the narrowest `permissions:` that does
-it and checks on its inputs, like `remi-verdict.yml`, and gets added to `CHECKS` in `remi-proof.yml` so changing it
-needs a remi pass. Its run log names the maintainer as the actor whether a session or the maintainer started it, so
-say in the inputs (a link, a summary) where the request came from.
+(Maintainer-only notes on how cloud Claude sessions authenticate and dispatch `remi-verdict.yml` live in
+[docs/remi.md](docs/remi.md#github-proxy-notes-for-cloud-claude-sessions).)
 
 ## How runs land
 

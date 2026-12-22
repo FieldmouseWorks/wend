@@ -1,6 +1,6 @@
 # Authoring an upgrade path in wend
 
-Step-by-step guide for contributing a box, fixes, and a route. If anything here contradicts what `wend` prints, the tool is right.
+Step-by-step guide for contributing a box, fixes, and a route. If anything here contradicts what `wend` prints, the tool is right. Working on the Rust client (`client/`) or Python harness (`tools/`) instead? See [CONTRIBUTING.md](../CONTRIBUTING.md#contributing-to-client-or-tools).
 
 ## 0. Requirements
 
@@ -8,7 +8,7 @@ Step-by-step guide for contributing a box, fixes, and a route. If anything here 
 - Python 3.11+ and `rsync`, plus `debootstrap` for Debian/Ubuntu boxes, or `rpm2cpio`, `cpio`, `curl`, and `iproute2` for EL boxes (~25 GB free disk for EL).
 
 ```sh
-python3 wend check            # must print "...: ok" and refuse every broken test case
+python3 wend check            # runs tools/check.py and all tools/test_*.py tests; must exit 0
 ```
 
 ## 1. Pick and claim work
@@ -17,7 +17,7 @@ python3 wend check            # must print "...: ok" and refuse every broken tes
 python3 wend list             # routes, boxes, and wanted.toml
 ```
 
-`wanted.toml` lists requested paths (`wanted` issues) and user failures (`route-gap` issues). Comment `claim` on an issue to claim it (expires after 14 days without a PR). To file a gap from a failed run, run `python3 wend report <run file>`.
+`wanted.toml` lists requested paths and user failures (`route-gap` issues). Comment `claim` on an issue to claim it (expires after 14 days without a PR), open a `wanted` issue if an idea in `wanted.toml` does not have one yet, or pick an open `ready` issue on GitHub. To file a gap from a failed run, run `python3 wend report <run file>`.
 
 ## 2. Ensure a matching box exists
 

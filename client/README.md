@@ -13,9 +13,13 @@ reference implementation:
    back on red, prune obsolete packages, write the run. Proven by replaying the CI boxes and matching the Python
    harness's runs (see below). It walks a root filesystem (a chroot), not the running system: walking `/` needs a
    snapshot backend first, and `wend walk --root /` refuses.
-3. **Fetch and verify by digest** (this slice). With a run that pins its sources (SPEC "Pinned sources"), the
-   walk's package traffic goes through a verifying proxy: only bytes the run's pins vouch for, from a cache, a list of
-   sources, then the origin. Walk a copy once to fill the cache; walk the machine `--offline` from it.
+3. **Fetch and verify by digest.** With a run that pins its sources (SPEC "Pinned sources"), the walk's package
+   traffic goes through a verifying proxy: only bytes the run's pins vouch for, from a cache, a list of sources,
+   wend's archive, then the origin. Walk a copy once to fill the cache; walk the machine `--offline` from it.
+4. **Rehearse and upgrade a running machine.** `wend rehearse` walks a copy of the machine and writes a self-contained
+   offline plan (fingerprint, run, generated checks, cache, kernels). `wend upgrade` relocates onto a new root (keeping
+   the old root bootable as rollback) and walks the plan across reboots, with `wend rollback` and `wend commit`
+   (SPEC "Upgrading a running machine"). `wend selftest` checks kernel support on old hosts.
 
 ## Build
 
@@ -35,6 +39,11 @@ wend compile fixes/el/alma9/el8-transit.toml     # what a fix runs, and its prec
 wend hop centos5-to-alma10 alma9                 # every command of one hop, with the fixes the route pins there
 wend hop etch-to-trixie wheezy --fired purge-stale-libdb4
 sudo wend walk etch-to-trixie --root /srv/etch --checks boxes/debian/etch-web/box.toml --live --out run.json
+sudo wend rehearse centos7-to-alma10 --root /srv/copy --run runs/<ci-run>.json --checks checks.toml
+sudo wend upgrade wend-plan-<id> --new-root-disk /dev/disk/by-id/...   # on the machine itself; --status to inspect
+sudo wend rollback                                                      # boot back into the old root
+sudo wend commit                                                        # make the new root default (keeps rollback)
+wend selftest                                                           # check kernel primitives on this host
 ```
 
 `walk` runs as root, copies the root to a snapshot before each hop (rsync, under `--work`, default
@@ -132,6 +141,19 @@ two requests for one file download it twice.
 
 The repo's `./wend` is the Python tool for contributors (discover, verify, report). This binary is the client a
 machine's owner runs. They share a name because the client is the product; the Python tool is how the map gets made.
+
+## Development
+
+`client/rust-toolchain.toml` pins the toolchain CI builds with, and `client/Cargo.toml` sets `rust-version` (MSRV,
+checked in CI). Before opening a PR:
+
+```
+cargo fmt --check --manifest-path client/Cargo.toml
+cargo clippy --all-targets --locked --manifest-path client/Cargo.toml -- -D warnings
+cargo test --locked --manifest-path client/Cargo.toml
+cargo build --release --locked --manifest-path client/Cargo.toml
+python3 -B client/parity.py client/target/release/wend
+```
 
 ## Parity with the Python engine
 

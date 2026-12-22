@@ -78,7 +78,7 @@ Every gap that gets closed makes the map work on one more kind of machine.
 SPEC.md                      the format: fix, route, run, box, adapters, tiers, open questions
 AGENTS.md                    the playbook: claim, box, model, discover, self-review, verify, PR
 CLAUDE.md                    points at AGENTS.md
-CONTRIBUTING.md              the five-layer PR gate, for humans and agents
+CONTRIBUTING.md              the six-layer PR gate, fork PRs, and code/client development
 wend                         the one command: check, list, replay, discover, report, gaps, verify
 wanted.toml                  paths people want; claim them via their issue
 prompts/discover.md          the exact question a model gets when a hop breaks
@@ -119,9 +119,10 @@ docs/try-it.md       for a machine's owner: get the client, run `wend share` (re
 docs/archive.md      design: the wend archive (wend#19), every byte proven routes reference, by sha256
 docs/rebuild-and-carry.md  design: moving a machine whose filesystem a later kernel can't mount (old-XFS CentOS 7)
 client/              the Rust client (client/README.md): reads, checks and compiles the atlas exactly as tools/
-                     does (client/parity.py proves it), walks a route on a root filesystem, and runs hardware and
-                     runtime preflight. Fetching by digest is the current slice. It doesn't walk the running
-                     system yet: that needs a snapshot backend. No AI.
+                     does (client/parity.py proves it), runs hardware and runtime preflight (`share`/`preflight`),
+                     walks a root filesystem (`walk`), rehearses a copy into an offline plan (`rehearse`), and runs
+                     relocate + live upgrades (`upgrade`/`rollback`/`commit`, SPEC "Upgrading a running machine").
+                     No AI.
 .github/
   workflows/gate.yml the PR gate: dco, schema, plan, replay, decoys
   workflows/client.yml the Rust client: build, test, parity with tools/
@@ -147,7 +148,9 @@ python3 wend list
 sudo python3 wend replay routes/debian/etch-to-trixie.toml debian/etch-web   # ~15 min, needs root + debootstrap
 ```
 
-Standard library only, Python 3.11+.
+Standard library only, Python 3.11+. Note that `./wend` at the repo root is the Python contributor CLI, while
+`client/` builds the standalone Rust `wend` binary shipped in releases. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+both map PRs and `client/`/`tools/` development.
 
 ## License
 
