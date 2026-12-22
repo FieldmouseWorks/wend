@@ -69,7 +69,8 @@ class WorkDirTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.work).st_mode), 0o700)
 
     def test_safe_existing_directory_is_unchanged(self):
-        os.mkdir(self.work, 0o755)
+        os.mkdir(self.work)
+        os.chmod(self.work, 0o755)
         sandbox.work_dir()
         self.assertEqual(stat.S_IMODE(os.stat(self.work).st_mode), 0o755)
 
@@ -100,7 +101,7 @@ class WorkDirTests(unittest.TestCase):
             sandbox.work_dir()
 
     def test_other_owner_is_rejected(self):
-        os.mkdir(self.work)
+        os.mkdir(self.work, 0o700)
         fields = list(os.stat(self.work))
         fields[4] = 12345
         with patch.object(sandbox.os, "lstat", return_value=os.stat_result(fields)):
@@ -108,7 +109,7 @@ class WorkDirTests(unittest.TestCase):
                 sandbox.work_dir()
 
     def test_acls_and_unknown_errors_are_rejected(self):
-        os.mkdir(self.work)
+        os.mkdir(self.work, 0o700)
         for acl in ("system.posix_acl_access", "system.posix_acl_default"):
             def getxattr(path, name, **kwargs):
                 if name == acl:
@@ -153,7 +154,7 @@ class WorkDirTests(unittest.TestCase):
             self.assertEqual(sandbox.WORK, self.work)
 
     def test_explicit_unprivileged_owner(self):
-        os.mkdir(self.work)
+        os.mkdir(self.work, 0o700)
         fields = list(os.stat(self.work))
         fields[4] = 12345
         with patch.object(sandbox.os, "lstat", return_value=os.stat_result(fields)):
