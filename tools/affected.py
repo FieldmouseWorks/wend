@@ -69,7 +69,7 @@ def main(base):
             was = old_release(base, b)
             if was and b in boxes and boxes[b].get("release") != was:
                 sys.exit(f"boxes/{b} changes its release from {was} to {boxes[b].get('release')}; "
-                         "add a new box instead (AGENTS.md step 2)")
+                         "add a new box instead (docs/authoring.md)")
             box_only.setdefault(parts[1], set()).add(b)
         elif parts[0] == "adapters":
             fams.add(parts[1][:-5])

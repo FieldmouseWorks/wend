@@ -14,11 +14,13 @@ import glob
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tomllib
+import warnings
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import backends  # noqa: E402
@@ -72,7 +74,7 @@ def content_id(doc):
 
 
 def load_adapters():
-    return {os.path.basename(p)[:-5]: tomllib.load(open(p, "rb")) for p in glob.glob(f"{ROOT}/adapters/*.toml")}
+    return {os.path.basename(p)[:-5]: tomllib.loads(Path(p).read_text()) for p in glob.glob(f"{ROOT}/adapters/*.toml")}
 
 
 def rung(adapter, release):
@@ -107,20 +109,32 @@ def check_adapter(a, where):
         errs.append(f"{where}: the {b.name} backend has no ops {sorted(set(a.get('ops', {})) - b.OPS)}")
     if not set(a.get("may_skip", [])) <= set(a.get("ladder", [])[1:-1]):
         errs.append(f"{where}: may_skip names releases that aren't inside the ladder")
+    if "harness_owned" in a and not (isinstance(a["harness_owned"], list) and
+                                     all(isinstance(p, str) for p in a["harness_owned"])):
+        errs.append(f"{where}: harness_owned must be a list of paths")
     for op, d in a.get("ops", {}).items():
-        for name, spec in d.get("args", {}).items():
+        if not isinstance(d, dict) or not isinstance(d.get("args"), dict):
+            errs.append(f"{where}: ops.{op} needs an args table")
+            continue
+        for name, spec in d["args"].items():
             for kind in ("pattern", "list", "table"):
-                if kind in spec and any(re.fullmatch(spec[kind], f"a{c}b") or re.fullmatch(spec[kind], c)
-                                        for c in UNSAFE):
-                    errs.append(f"{where}: ops.{op}.args.{name}: {spec[kind]!r} accepts shell metacharacters")
+                if kind in spec:
+                    pat = spec[kind]
+                    if not isinstance(pat, str) or any(t in pat for t in ("(?=", "(?!", "(?<=", "(?<!")):
+                        errs.append(f"{where}: ops.{op}.args.{name}: {pat!r} is not a portable regex")
+                        continue
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", FutureWarning)
+                        if any(re.fullmatch(pat, f"a{c}b") or re.fullmatch(pat, c) for c in UNSAFE):
+                            errs.append(f"{where}: ops.{op}.args.{name}: {pat!r} accepts shell metacharacters")
             if not any(k in spec for k in ("enum", "pattern", "list", "path", "paths", "table")):
                 errs.append(f"{where}: ops.{op}.args.{name} has no spec")
             for k in ("path", "paths"):
                 if k in spec and spec[k] not in ("writable", "managed", "kv"):
                     errs.append(f"{where}: ops.{op}.args.{name}: {k} must name writable, managed or kv")
     for p, d in a.get("kv", {}).items():
-        if not re.fullmatch(ETC_PATH, p) or not d.get("keys") or \
-                not all(re.fullmatch(r"[A-Za-z0-9_]+", k) for k in d["keys"]):
+        if not re.fullmatch(ETC_PATH, p) or not isinstance(d, dict) or not isinstance(d.get("keys"), list) or \
+                not d["keys"] or not all(isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9_]+", k) for k in d["keys"]):
             errs.append(f"{where}: kv.{p!r} needs a path under /etc and plain keys")
     for r, rel in a.get("releases", {}).items():  # SPEC "Kernels and the bootloader"
         if isinstance(rel, dict) and rel.get("reboot", "before-post") != "before-post":
@@ -328,7 +342,7 @@ def driver_table_errors(fam, a, where):
         if r in ("boot", "old_kernels", "autoremove_from") or not isinstance(t, dict) or not isinstance(t.get("drivers"), str):
             continue
         p = f"{ROOT}/adapters/drivers/{fam}/{r}.txt"
-        got = "sha256:" + hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.isfile(p) else None
+        got = "sha256:" + hashlib.sha256(Path(p).read_bytes()).hexdigest() if os.path.isfile(p) else None
         if got != t["drivers"]:
             errs.append(f"{where}: hardware.{r}.drivers: adapters/drivers/{fam}/{r}.txt "
                         f"{'is missing' if got is None else 'has sha256 ' + got[7:19] + '...'}, not the pinned one")
@@ -352,7 +366,7 @@ def library_table_errors(fam, a, where, root=None):
     for table, field, pin in pins:
         for p in (f"{root}/adapters/sonames/{fam}/{table}.txt.xz", f"{root}/.wend/sonames/{fam}/{table}.txt.xz"):
             if os.path.isfile(p):
-                got = "sha256:" + hashlib.sha256(open(p, "rb").read()).hexdigest()
+                got = "sha256:" + hashlib.sha256(Path(p).read_bytes()).hexdigest()
                 if got != pin:
                     errs.append(f"{where}: {field}: the library table {fam}/{table}.txt.xz here has sha256 "
                                 f"{got[7:19]}..., not the pinned one")
@@ -386,7 +400,7 @@ def pes_errors(root=None):
         fam = os.path.basename(d.rstrip("/"))
         where = f"adapters/leapp/{fam}/manifest.toml"
         try:
-            m = tomllib.load(open(f"{d}manifest.toml", "rb"))
+            m = tomllib.loads(Path(f"{d}manifest.toml").read_text())
         except (OSError, tomllib.TOMLDecodeError) as e:
             errs.append(f"{where}: unreadable ({e})")
             continue
@@ -408,7 +422,7 @@ def pes_errors(root=None):
                 errs.append(f"{where}: files.{s} must be path, upstream_sha256 and sha256 (sha256:<64 hex>)")
                 continue
             p = f"{d}{s}.jsonl"
-            raw = open(p, "rb").read() if os.path.isfile(p) else None
+            raw = Path(p).read_bytes() if os.path.isfile(p) else None
             got = None if raw is None else "sha256:" + hashlib.sha256(raw).hexdigest()
             if got != f["sha256"]:
                 errs.append(f"{where}: files.{s}: adapters/leapp/{fam}/{s}.jsonl "
@@ -520,19 +534,20 @@ def check_step(s, adapter, where, errs):
     if got != want:
         return errs.append(f"{where}: {op} takes exactly {sorted(want)}, got {sorted(got)}")
     if "packages" in want:
-        if not s["packages"] or not all(re.fullmatch(PKG, p) for p in s["packages"]):
+        if not isinstance(s["packages"], list) or not s["packages"] or \
+                not all(isinstance(p, str) and re.fullmatch(PKG, p) for p in s["packages"]):
             errs.append(f"{where}: packages must be a non-empty list of package names")
     force = adapter["force"]
     if op == "force-remove" and not (isinstance(s["force"], list) and set(s["force"]) <= set(force)):
         errs.append(f"{where}: force may only use {sorted(force)}")
     if op == "write-file":
-        if not re.fullmatch(ETC_PATH, s["path"]) or ".." in s["path"]:
+        if not isinstance(s["path"], str) or not re.fullmatch(ETC_PATH, s["path"]) or ".." in s["path"]:
             errs.append(f"{where}: write-file only writes under /etc")
-        if any(s["path"].startswith(p) for p in adapter.get("harness_owned", [])):
+        elif any(s["path"].startswith(p) for p in adapter.get("harness_owned", [])):
             errs.append(f"{where}: {s['path']} is owned by the harness")
         elif not writable(s["path"], adapter):
             errs.append(f"{where}: {s['path']} is not on the {adapter['family']} adapter's writable list")
-        if "'" in s["content"] or "%" in s["content"]:
+        if not isinstance(s["content"], str) or "'" in s["content"] or "%" in s["content"]:
             errs.append(f"{where}: write-file content may not contain ' or %")
     if op in ("kv.set", "kv.unset") and isinstance(s.get("path"), str):
         kv = adapter.get("kv", {}).get(s["path"])
@@ -698,7 +713,7 @@ def box_shell_errors(doc):
             continue
         for x in shells:
             if not shutil.which(x):
-                if x != "dash":  # dash is no requirement (AGENTS.md 0); CI's runner has it, so the gate still holds there
+                if x != "dash":  # dash is no requirement (docs/authoring.md); CI's runner has it, so the gate still holds there
                     errs.append(f"{name} can't be parsed: no {x} here (install the {x} package)")
                 continue
             r = subprocess.run([x, "-n", "-c", s], capture_output=True, text=True)
@@ -842,7 +857,7 @@ def pairing_errors(routes, boxes, fixes):
     for p, r in routes.items():
         if not any(starts(b, r) for b in boxes.values()):
             errs.append(f"{os.path.relpath(p, ROOT)}: no {r.get('family')} box starts at {r.get('from')}, so CI would "
-                        "replay this route nowhere; add the box first (AGENTS.md step 2)")
+                        "replay this route nowhere; add the box first (docs/authoring.md)")
         for ref in r.get("fixes", []):
             pinned_by.setdefault(ref.get("id"), []).append(r)
     for p, f in fixes.items():
@@ -892,14 +907,37 @@ def compile_fix(doc, adapter):
 
 def load_all(also_runs=None):
     adapters = load_adapters()
-    fixes = {p: tomllib.load(open(p, "rb")) for p in sorted(glob.glob(f"{ROOT}/fixes/*/*/*.toml"))}
-    routes = {p: tomllib.load(open(p, "rb")) for p in sorted(glob.glob(f"{ROOT}/routes/*/*.toml"))}
-    boxes = {os.path.relpath(os.path.dirname(p), f"{ROOT}/boxes"): tomllib.load(open(p, "rb"))
+    fixes = {p: tomllib.loads(Path(p).read_text()) for p in sorted(glob.glob(f"{ROOT}/fixes/*/*/*.toml"))}
+    routes = {p: tomllib.loads(Path(p).read_text()) for p in sorted(glob.glob(f"{ROOT}/routes/*/*.toml"))}
+    boxes = {os.path.relpath(os.path.dirname(p), f"{ROOT}/boxes"): tomllib.loads(Path(p).read_text())
              for p in sorted(glob.glob(f"{ROOT}/boxes/*/*/box.toml"))}
-    runs = {p: json.load(open(p)) for p in sorted(glob.glob(f"{ROOT}/runs/**/*.json", recursive=True))}
+    runs = {p: json.loads(Path(p).read_text()) for p in sorted(glob.glob(f"{ROOT}/runs/**/*.json", recursive=True))}
     if also_runs:  # ./wend verify's fresh local runs: decoy evidence, never filed (CONTRIBUTING.md, "How runs land")
-        runs.update({p: json.load(open(p)) for p in sorted(glob.glob(f"{also_runs}/**/*.json", recursive=True))})
+        runs.update({p: json.loads(Path(p).read_text()) for p in sorted(glob.glob(f"{also_runs}/**/*.json", recursive=True))})
     return adapters, fixes, routes, boxes, runs
+
+
+def repin_routes(routes, fixes, root=ROOT):
+    """Update route fix pins after editing fixes, keyed by (family, name) scoped to the route's hops."""
+    by_id = {content_id(d): d for d in fixes.values()}
+    by_fn = {}
+    for d in fixes.values():
+        by_fn.setdefault((d["family"], d["meta"]["name"]), []).append((d["hop"], content_id(d)))
+    changed, errs = [], []
+    for p, d in routes.items():
+        text = Path(p).read_text()
+        for ref in d["fixes"]:
+            cur = by_id.get(ref["id"])
+            if cur and cur["family"] == d["family"] and cur["hop"] in d["hops"]:
+                continue
+            cands = [cid for hop, cid in by_fn.get((d["family"], ref["name"]), ()) if hop in d["hops"]]
+            if len(cands) == 1 and cands[0] != ref["id"]:
+                text = text.replace(f'id = "{ref["id"]}"', f'id = "{cands[0]}"')
+                changed.append(f"{os.path.relpath(p, root)}: {ref['name']} {ref['id'][:19]} -> {cands[0][:19]}")
+            elif len(cands) > 1:
+                errs.append(f"{os.path.relpath(p, root)}: {ref['name']} matches {len(cands)} fixes on this route")
+        Path(p).write_text(text)
+    return changed, errs
 
 
 def main(argv):
@@ -910,16 +948,10 @@ def main(argv):
         print(json.dumps(compile_fix(fixes[p], adapters[fixes[p]["family"]]), indent=1))
         return 0
     if "--repin" in argv:
-        now = {d["meta"]["name"]: (d["family"], content_id(d)) for d in fixes.values()}
-        for p, d in routes.items():
-            text = open(p).read()
-            for ref in d["fixes"]:
-                fam, new = now.get(ref["name"], (None, None))
-                if new and fam == d["family"] and new != ref["id"]:
-                    text = text.replace(f'id = "{ref["id"]}"', f'id = "{new}"')
-                    print(f"{os.path.relpath(p, ROOT)}: {ref['name']} {ref['id'][:19]} -> {new[:19]}")
-            open(p, "w").write(text)
-        return 0
+        changed, rerrs = repin_routes(routes, fixes)
+        for line in changed + [f"ERROR {e}" for e in rerrs]:
+            print(line)
+        return 1 if rerrs else 0
     errs = []
     for fam, a in adapters.items():
         errs += check_adapter(a, f"adapters/{fam}.toml")
