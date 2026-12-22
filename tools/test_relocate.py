@@ -366,7 +366,8 @@ for name, on, cmd, start, want_rc, want in (
         open(f"{t}/state/relocate-grub", "w").write(h)
         os.chmod(f"{t}/state/relocate-grub", 0o755)
         dev = (253 << 8) | 3
-        shims(t, {"stat": f'[ "$*" = "-c %d /" ] && echo {dev} || exec /usr/bin/stat "$@"', "blkid": f"echo {on}",
+        stat_bin = shutil.which("stat") or "/usr/bin/stat"
+        shims(t, {"stat": f'[ "$*" = "-c %d /" ] && echo {dev} || exec {stat_bin} "$@"', "blkid": f"echo {on}",
                   "findfs": "echo /dev/vda1", "mount": f"echo \"$*\" >> {t}/mounted", "umount": "exit 0",
                   "sync": "exit 0"})
         rc, out = run(f"{t}/state/relocate-grub {cmd}", t)

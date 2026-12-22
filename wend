@@ -42,9 +42,14 @@ import check  # noqa: E402
 from tomlw import toml  # noqa: E402
 
 
+def _read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 class Repo:
     def __init__(self):
-        self.raw = {os.path.relpath(p, ROOT): open(p, "rb").read() for p in
+        self.raw = {os.path.relpath(p, ROOT): _read_bytes(p) for p in
                     glob.glob(f"{ROOT}/adapters/*.toml") + glob.glob(f"{ROOT}/fixes/*/*/*.toml") +
                     glob.glob(f"{ROOT}/routes/*/*.toml") + glob.glob(f"{ROOT}/boxes/*/*/box.toml")}
         load = lambda prefix: {p: tomllib.loads(b.decode()) for p, b in self.raw.items() if p.startswith(prefix)}
@@ -105,11 +110,23 @@ def summary(run):
     return s
 
 
+def resolve_route(repo, route_arg):
+    if route_arg in repo.routes:
+        return route_arg
+    matches = [p for p in repo.routes if os.path.basename(p)[:-5] == route_arg]
+    if len(matches) == 1:
+        return matches[0]
+    sys.exit(f"unknown route {route_arg!r}; run `./wend list` to see available routes")
+
+
 def cmd_replay(route_path, box, out=None, keep=False, steps=None):
+    repo = Repo()
+    route_path = resolve_route(repo, route_path)
+    if box not in repo.boxes:
+        sys.exit(f"unknown box {box!r}; run `./wend list` to see available boxes")
     need_root([box.split("/")[0]])
     import fetched
     import walk
-    repo = Repo()
     w = None
     since = fetched.mark()
     try:
@@ -181,7 +198,7 @@ def cmd_discover(family, frm, to, box, max_calls=12):
     p = save_run(run)
     print(summary(run), "\nroute:", rpath, "\nrun:", os.path.relpath(p, ROOT))
     if run["result"] == "pass":
-        print("next: ./wend verify, then open a PR (AGENTS.md step 6)")
+        print("next: ./wend verify --base origin/main, then open a PR (docs/authoring.md)")
     return 0 if run["result"] == "pass" else 1
 
 
@@ -255,16 +272,40 @@ def cmd_verify(base=None, all_=False, jobs=2):
 def cmd_list():
     repo = Repo()
     print("routes:")
-    for p, d in repo.routes.items():
+    for p, d in sorted(repo.routes.items()):
         print(f"  {p}  ({len(d['fixes'])} fixes)")
     print("boxes:")
-    for b, d in repo.boxes.items():
-        print(f"  {b}  {d.get('summary', '')}")
+    for b, d in sorted(repo.boxes.items()):
+        starts_any = any(check.starts(d, r, repo.adapters) for r in repo.routes.values())
+        tag = "" if starts_any else " [partway only]"
+        print(f"  {b}{tag}  {d.get('summary', '')}")
     if os.path.exists(f"{ROOT}/wanted.toml"):
-        print("wanted (claim one by opening its issue and commenting 'claim'; see AGENTS.md):")
-        for w in tomllib.load(open(f"{ROOT}/wanted.toml", "rb"))["wanted"]:
+        print("wanted (see docs/authoring.md):")
+        with open(f"{ROOT}/wanted.toml", "rb") as f:
+            wanted = tomllib.load(f)["wanted"]
+        for w in wanted:
             print(f"  [{w['status']}] {w['family']} {w['from']} -> {w['to']}  {w.get('box_idea', '')}")
     return 0
+
+
+def _opt(rest, name, default=None):
+    if name not in rest:
+        return default
+    i = rest.index(name)
+    if i + 1 >= len(rest):
+        sys.exit(f"missing value for {name}\n\n{__doc__}")
+    return rest[i + 1]
+
+
+def _int_opt(rest, name, default):
+    raw = _opt(rest, name, default)
+    try:
+        v = int(raw)
+    except ValueError:
+        sys.exit(f"{name} must be an integer, got {raw!r}")
+    if v < 1:
+        sys.exit(f"{name} must be >= 1, got {v}")
+    return v
 
 
 def main(argv):
@@ -272,43 +313,47 @@ def main(argv):
         print(__doc__)
         return 0
     c, rest = argv[0], argv[1:]
-    opt = lambda name, default=None: rest[rest.index(name) + 1] if name in rest else default
+    if any(x in ("-h", "--help") for x in rest):
+        print(__doc__)
+        return 0
     if c == "check":
-        a = subprocess.run([sys.executable, "-B", f"{ROOT}/tools/check.py", *rest]).returncode
-        b = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_check.py"]).returncode
-        u = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_umask.py"]).returncode
-        g = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_grub.py"]).returncode
-        n = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_net_ifcfg.py"]).returncode
-        i = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_net_ifupdown.py"]).returncode
-        k = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_kernels_apt.py"]).returncode
-        e = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_esm_pins.py"]).returncode
-        r = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_relocate.py"]).returncode
-        p = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_pesgaps.py"]).returncode
-        f = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_printf.py"]).returncode
-        s = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_checksig.py"]).returncode
-        d = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_fetched.py"]).returncode
-        v = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_archive.py"]).returncode
-        m = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_primary.py"]).returncode
-        o = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_r2push.py"]).returncode
-        h = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_gate_fetched.py"]).returncode
-        q = 0 if rest else subprocess.run([sys.executable, "-B", f"{ROOT}/tools/test_vm_parallel.py"]).returncode
-        return a or b or u or g or n or i or k or e or r or p or f or s or d or v or m or o or h or q
+        rc = subprocess.run([sys.executable, "-B", f"{ROOT}/tools/check.py", *rest]).returncode
+        if rest:
+            return rc
+        for test in sorted(glob.glob(f"{ROOT}/tools/test_*.py")):
+            rc = rc or subprocess.run([sys.executable, "-B", test]).returncode
+        return rc
     if c == "list":
         return cmd_list()
     if c == "replay":
-        return cmd_replay(rest[0], rest[1], opt("--out"), "--keep" in rest, opt("--steps"))
+        if len(rest) < 2 or rest[0].startswith("-") or rest[1].startswith("-"):
+            print("usage: ./wend replay ROUTE BOX [--out FILE] [--keep] [--steps FILE]", file=sys.stderr)
+            return 2
+        return cmd_replay(rest[0], rest[1], _opt(rest, "--out"), "--keep" in rest, _opt(rest, "--steps"))
     if c == "discover":
-        return cmd_discover(*rest[:4], max_calls=int(opt("--max-calls", 12)))
+        if len(rest) < 4 or any(x.startswith("-") for x in rest[:4]):
+            print("usage: ./wend discover FAMILY FROM TO BOX [--max-calls N]", file=sys.stderr)
+            return 2
+        return cmd_discover(*rest[:4], max_calls=_int_opt(rest, "--max-calls", 12))
     if c == "report":
+        if not rest or rest[0].startswith("-"):
+            print("usage: ./wend report RUN.json [--redact WORD ...]", file=sys.stderr)
+            return 2
+        redacts = []
+        for i, x in enumerate(rest):
+            if x == "--redact":
+                if i + 1 >= len(rest):
+                    sys.exit("missing value for --redact")
+                redacts.append(rest[i + 1])
         import report
-        return report.main(rest[0], [rest[i + 1] for i, x in enumerate(rest) if x == "--redact"])
+        return report.main(rest[0], redacts)
     if c == "gaps":
         import pesgaps
         if "--packages" not in rest:
             need_root(["el"])
         return pesgaps.main(Repo(), rest)
     if c == "verify":
-        return cmd_verify(opt("--base"), "--all" in rest, int(opt("--jobs", 2)))
+        return cmd_verify(_opt(rest, "--base"), "--all" in rest, _int_opt(rest, "--jobs", 2))
     print(__doc__)
     return 2
 

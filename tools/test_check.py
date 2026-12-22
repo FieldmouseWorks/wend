@@ -899,4 +899,45 @@ for _n, _what in (("json.py", "a json.py at the repo root"), ("tomllib/__init__.
     print(("refused " if _e else "MISSED  ") + _what + (f"  ({_e[0]})" if _e else ""))
     bad += not _e
     _sh.rmtree(_t)
+
+# --repin keys by (family, name) scoped to route hops: debian and ubuntu both ship php7.4-module
+_t = _tf.mkdtemp()
+try:
+    _deb_fix = copy.deepcopy(next(d for p, d in fixes.items() if p.endswith("debian/bullseye/php7.4-module.toml")))
+    _ubu_fix = copy.deepcopy(next(d for p, d in fixes.items() if p.endswith("ubuntu/focal/php7.4-module.toml")))
+    _old_deb, _old_ubu = check.content_id(_deb_fix), check.content_id(_ubu_fix)
+    _deb_fix["post"].append({"op": "repair"})
+    _new_deb = check.content_id(_deb_fix)
+    _rp_deb = os.path.join(_t, "deb.toml")
+    _rp_ubu = os.path.join(_t, "ubu.toml")
+    open(_rp_deb, "w").write(f'[[fixes]]\nid = "{_old_deb}"\nname = "php7.4-module"\n')
+    open(_rp_ubu, "w").write(f'[[fixes]]\nid = "{_old_ubu}"\nname = "php7.4-module"\n')
+    _routes = {
+        _rp_deb: {"family": "debian", "hops": ["bullseye"], "fixes": [{"id": _old_deb, "name": "php7.4-module"}]},
+        _rp_ubu: {"family": "ubuntu", "hops": ["focal"], "fixes": [{"id": _old_ubu, "name": "php7.4-module"}]},
+    }
+    _changed, _rerrs = check.repin_routes(_routes, {"a": _deb_fix, "b": _ubu_fix}, root=_t)
+    _ok = (not _rerrs and len(_changed) == 1 and _new_deb in open(_rp_deb).read()
+           and _old_ubu in open(_rp_ubu).read())
+    print(("passed  " if _ok else "WRONG   ") + "repin updates debian php7.4-module without colliding with ubuntu's")
+    bad += not _ok
+    # ambiguous duplicate names on the same route report an error instead of silently picking one
+    _dup_fix = copy.deepcopy(_deb_fix)
+    _dup_fix["hop"] = "bookworm"
+    _routes_amb = {_rp_deb: {"family": "debian", "hops": ["bullseye", "bookworm"],
+                             "fixes": [{"id": _old_deb, "name": "php7.4-module"}]}}
+    _, _aerrs = check.repin_routes(_routes_amb, {"a": _deb_fix, "b": _dup_fix}, root=_t)
+    print(("refused " if _aerrs else "MISSED  ") + "repin refuses ambiguous duplicate fix names on one route")
+    bad += not _aerrs
+finally:
+    _sh.rmtree(_t)
+
+# ./wend CLI rejects missing/bad arguments cleanly (exit != 0, no Python traceback)
+for _argv in (["replay"], ["discover"], ["report"], ["verify", "--jobs", "abc"],
+              ["replay", "routes/nope.toml", "debian/etch-web"]):
+    _p = subprocess.run([sys.executable, "-B", os.path.join(check.ROOT, "wend"), *_argv],
+                        capture_output=True, text=True)
+    _ok = _p.returncode != 0 and "Traceback" not in (_p.stdout + _p.stderr)
+    print(("passed  " if _ok else "WRONG   ") + f"wend {' '.join(_argv)} exits cleanly without a traceback")
+    bad += not _ok
 sys.exit(1 if bad else 0)
